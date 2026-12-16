@@ -36,8 +36,10 @@ class TextEncoder:
         x = self.post_norm(x)
 
         # Step 4: Locate the first EOT=49407 token for each sample; [B]. [TODO-07]
-        # EOT is the largest token ID; a basic loop also handles EOT inside user text.
-        raise NotImplementedError("TODO-07 Step 4")
+
+        eot_pos = np.argmax(tokens == 49407, axis=1)  # [B]: 每句第一个 49407 的下标
+
+        
 
         # Step 5: Slice one EOT vector per sample, then stack; [B,512]. [TODO-07]
         raise NotImplementedError("TODO-07 Step 5")
