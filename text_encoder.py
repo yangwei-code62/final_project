@@ -42,11 +42,13 @@ class TextEncoder:
         
 
         # Step 5: Slice one EOT vector per sample, then stack; [B,512]. [TODO-07]
-        pooled=x[np.arange(x.shape[0]),eot_pos]
+        pooled=x[np.arange(x.shape[0]),eot_pos]    #取出每一批样本对应EOT=49407的512的数字
 
         # Step 6: Project pooled vectors into the shared space; [B,512]. [TODO-07]
         # text_projection is [in,out]; do NOT transpose it.
-        raise NotImplementedError("TODO-07 Step 6")
+
+        output=pooled @ self.projection   #投影得到输出特征
+
 
         # Step 7: Sum squared features, then take sqrt for row lengths; [B,1]. (provided)
         squared = output * output
