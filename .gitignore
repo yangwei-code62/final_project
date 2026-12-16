@@ -1,0 +1,14 @@
+# 模型权重与大数据，保留在本地不提交
+openclip.npz
+data.csv
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 运行产物
+results/
+gallery/features.npz
+*.tmp
