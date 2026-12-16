@@ -42,7 +42,7 @@ class TextEncoder:
         
 
         # Step 5: Slice one EOT vector per sample, then stack; [B,512]. [TODO-07]
-        raise NotImplementedError("TODO-07 Step 5")
+        pooled=x[np.arange(x.shape[0]),eot_pos]
 
         # Step 6: Project pooled vectors into the shared space; [B,512]. [TODO-07]
         # text_projection is [in,out]; do NOT transpose it.
