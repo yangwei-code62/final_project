@@ -12,3 +12,7 @@ venv/
 results/
 gallery/features.npz
 *.tmp
+
+# IDE
+.idea/
+.vscode/
