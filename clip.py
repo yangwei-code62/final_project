@@ -41,13 +41,14 @@ class CLIP:
     def contrastive_loss(self, images, texts):
         """TODO-09: Average image-to-text/text-to-image cross-entropy for B pairs."""
         # Step 1: Compute paired-batch cosine similarities; [B,B]. [TODO-09]
-        raise NotImplementedError("TODO-09 Step 1")
+        sim=self.similarity(images, texts)
 
         # Step 2: Exponentiate the learned inverse-temperature parameter. (provided)
         scale = np.exp(self.weights['logit_scale'])
 
         # Step 3: Multiply cosine scores by this scale to obtain logits; [B,B]. [TODO-09]
-        raise NotImplementedError("TODO-09 Step 3")
+        logits=sim*scale
+
 
         # Step 4: Process both retrieval directions (loop scaffold provided).
         # For either direction, row i's correct candidate is column i.
@@ -57,18 +58,22 @@ class CLIP:
             row_max = direction.max(axis=1, keepdims=True)
             shifted = direction - row_max
 
-            # Step 6: Exponentiate, then sum over candidates in each row; [B]. [TODO-09]
-            raise NotImplementedError("TODO-09 Step 6")
+            # Step 6: Exponentiate, then sum over candidates in each row; [B].
+            exp_scores = np.exp(shifted)
+            row_sum = exp_scores.sum(axis=1)  # [B] 每一行候选的 exp 之和
 
-            # Step 7: Use standard-library log(sum) minus the correct-pair logit. [TODO-09]
+            # Step 7: Use standard-library log(sum) minus the correct-pair logit.
             # -log(p_correct) = log(sum(exp(shifted))) - shifted[i,i].
-            raise NotImplementedError("TODO-09 Step 7")
+            row_loss = [
+                math.log(float(row_sum[i])) - float(shifted[i, i])
+                for i in range(shifted.shape[0])
+            ]
 
-            # Step 8: Average row losses for this retrieval direction. [TODO-09]
-            raise NotImplementedError("TODO-09 Step 8")
+            # Step 8: Average row losses for this retrieval direction.
+            losses.append(float(np.mean(row_loss)))
 
-        # Step 9: Average the two directions and return a Python scalar. [TODO-09]
-        raise NotImplementedError("TODO-09 Step 9")
+        # Step 9: Average the two directions and return a Python scalar.
+        return float(np.mean(losses))
 
     def rank(self, scores):
         """Provided: Rank candidates using Python's stable basic list sorting."""
