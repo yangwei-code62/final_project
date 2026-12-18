@@ -54,14 +54,16 @@ git log -1 --pretty=format:"%h | %ad | %s" --date=format:"%Y-%m-%d %H:%M"
 然后 `git add AGENTS.md && git commit -m "docs: record <hash>"`。
 找回某个版本的文件：`git show <hash>:<文件路径>`；对比：`git diff <hash> -- <文件>`；恢复单个文件：`git checkout <hash> -- <文件>`。
 
-| 提交 | 时间 | 说明 |
-| --- | --- | --- |
-| `e894537` | 2026-12-16 10:46 | docs: add AGENTS.md and .gitignore |
-| `ca333b1` | 2026-12-16 10:57 | chore: baseline starter project and ignore IDE files |
-| `b3764a3` | 2026-12-16 11:02 | feat: reuse Project 1 image encoder |
-| `30a5775` | 2026-12-16 15:05 | feat: run text tokens through 12 causal transformer blocks |
-| `a4f7831` | 2026-12-16 15:15 | feat: locate first EOT token per sample in text encoder |
-| `6f44839` | 2026-12-16 15:34 | feat: pool EOT vectors in text encoder |
+| 提交        | 时间               | 说明                                                                      |
+| --------- | ---------------- | ----------------------------------------------------------------------- |
+| `e894537` | 2026-12-16 10:46 | docs: add AGENTS.md and .gitignore                                      |
+| `ca333b1` | 2026-12-16 10:57 | chore: baseline starter project and ignore IDE files                    |
+| `b3764a3` | 2026-12-16 11:02 | feat: reuse Project 1 image encoder                                     |
+| `30a5775` | 2026-12-16 15:05 | feat: run text tokens through 12 causal transformer blocks              |
+| `a4f7831` | 2026-12-16 15:15 | feat: locate first EOT token per sample in text encoder                 |
+| `6f44839` | 2026-12-16 15:34 | feat: pool EOT vectors in text encoder                                  |
 | `1dc7300` | 2026-12-16 15:45 | feat: project pooled text features into shared space (complete TODO-07) |
-| `e492f16` | 2026-12-16 16:00 | feat: compute image-text cosine similarity matrix (complete TODO-08) |
-| `2bfd850` | 2026-12-17 22:14 | feat: implement symmetric CLIP contrastive loss (complete TODO-09) |
+| `e492f16` | 2026-12-16 16:00 | feat: compute image-text cosine similarity matrix (complete TODO-08)    |
+| `2bfd850` | 2026-12-17 22:14 | feat: implement symmetric CLIP contrastive loss (complete TODO-09)      |
+| `e9df7d3` | 2026-12-18 14:18 | feat: add gallery feature builder and demo gallery cache                |
+| `76b1106` | 2026-12-18 14:18 | feat: add multimodal retrieval web app and reference-style UI           |
