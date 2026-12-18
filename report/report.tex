@@ -145,75 +145,73 @@
 
 \section{Implementations}
 
-\subsection{复用图像编码器}
+按 \texttt{AGENTS.md} 记录的提交顺序逐块实现，每完成一处即验证并提交。
 
-用 Project 1 的 \texttt{image\_encoder.py} 覆盖同名文件（SHA-256 校验一致），直接复用其中的 \texttt{ImageEncoder}、\texttt{LayerNorm} 与 \texttt{TransformerBlock}；\texttt{TransformerBlock} 带 \texttt{causal} 参数，文本塔同样可以调用。
+\subsection{复用图像编码器（b3764a3）}
 
-\subsection{文本编码器}
+用 Project 1 的 \texttt{image\_encoder.py} 覆盖同名文件（SHA-256 校验一致），复用 \texttt{ImageEncoder} 与 \texttt{TransformerBlock}。后者带 \texttt{causal} 参数，文本塔可直接传 \texttt{causal=True}，无需另写注意力。
 
-文本先经 BPE 分词变为 $[B,77]$ 的 token ID，查词表并加位置编码得 $[B,77,512]$；经 12 层因果 Transformer 后做 \texttt{post\_norm}；取每句第一个 EOT（49407）位置的向量，乘 \texttt{text\_projection} 投影到共享空间，再 L2 归一化输出 $[B,512]$。补全的关键四行如下：
+\subsection{文本编码器（TODO-07）}
 
-\begin{lstlisting}
-# Step 2: 12 causal blocks (hide future tokens)
-for block in self.blocks:
-    x = block(x, causal=True)
-# Step 4: locate first EOT token of every sample
-eot_pos = np.argmax(tokens == 49407, axis=1)   # [B]
-# Step 5: gather one EOT vector per sample
-pooled = x[np.arange(x.shape[0]), eot_pos]     # [B,512]
-# Step 6: project into shared space (no transpose)
-output = pooled @ self.projection              # [B,512]
-\end{lstlisting}
+思路：输入 $[B,77]$ 的 token，目标是 $[B,512]$ 单位向量。\texttt{embed} 查表加位置得 $[B,77,512]$ 后，依次补 4 处空缺，形状始终按“先逐 token、再池化、再投影”推：
 
-\subsection{相似度与对比损失}
+\begin{enumerate}
+  \item \textbf{30a5775} 12 层 Transformer：\texttt{for block in self.blocks: x = block(x, causal=True)}，因果掩码只看左侧，输入输出同为 $[B,77,512]$；
+  \item \textbf{a4f7831} 找 EOT：\texttt{tokens == 49407} 得布尔矩阵，\texttt{argmax(axis=1)} 取每行第一个 True 的下标，输出 $[B]$；
+  \item \textbf{6f44839} 取 EOT 向量：\texttt{x[np.arange(B), eot\_pos]}，行索引 $0{\sim}B{-}1$ 与各句位置一一配对，输出 $[B,512]$（若写成 \texttt{x[:B, eot\_pos]} 会广播成 $[B,B,512]$）；
+  \item \textbf{1dc7300} 投影：\texttt{pooled @ self.projection}（权重为 $[\text{in},\text{out}]$，不转置），后续 L2 归一化由模板给出。
+\end{enumerate}
 
-\texttt{similarity} 将文本特征转置后与图像特征相乘，得到 $[N,M]$ 余弦相似度矩阵；\texttt{contrastive\_loss} 对矩阵乘温度系数 $\exp(\text{logit\_scale})$，分别按“图找文”与“文找图”两个方向对每行做 softmax 交叉熵（正确配对位于对角线 $i,i$），最后取两方向均值。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figs/code_text_encoder.png}
+  \caption{TextEncoder.\_\_call\_\_ 补全后的代码（TODO-07）}
+  \label{fig:code-text}
+\end{figure}
 
-\begin{lstlisting}
-def similarity(self, images, texts):
-    transposed = texts.T
-    return images @ transposed          # [N,512] @ [512,M] -> [N,M]
+\subsection{相似度与对比损失（TODO-08/09）}
 
-# contrastive_loss 核心（两个方向循环内）
-row_max = direction.max(axis=1, keepdims=True)
-shifted = direction - row_max
-row_sum = np.exp(shifted).sum(axis=1)   # [B]
-row_loss = [math.log(float(row_sum[i])) - float(shifted[i, i])
-            for i in range(shifted.shape[0])]
-losses.append(float(np.mean(row_loss)))
-return float(np.mean(losses))           # 两方向取平均
-\end{lstlisting}
+思路：两个塔输出都是单位向量，点积即余弦相似度。\textbf{e492f16} 的 \texttt{similarity} 把文本特征转置后相乘，$[N,512]\,@\,[512,M]\to[N,M]$。\textbf{2bfd850} 的 \texttt{contrastive\_loss} 把相似度乘温度 $\exp(\text{logit\_scale})$ 当 logits，每行看作一次分类、正确答案在对角线：先减行最大值防溢出，再按 $-\log p=\log\sum\exp-\text{shifted}[i,i]$ 求交叉熵，对“图找文 / 文找图”两个方向取平均。
 
-\subsection{离线建库}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figs/code_clip.png}
+  \caption{similarity 与 contrastive\_loss 实现}
+  \label{fig:code-clip}
+\end{figure}
 
-\texttt{build\_gallery.py} 读取 \texttt{demo\_data/cases.json} 中的 10 条图文（也支持 \texttt{gallery/index.csv} 自建图库），逐张调用 \texttt{encode\_image}、批量调用 \texttt{encode\_text}，将两个 $[10,512]$ 矩阵写入 \texttt{gallery/features.npz}，记录信息写入 \texttt{gallery/records.json}。检索时直接读取缓存，无需重复编码图库。
+\subsection{离线建库（e9df7d3）}
 
-\subsection{后端服务}
+思路：把编码开销放到检索之前，只算一次。\texttt{build\_gallery.py} 读 10 条演示图文（也支持 \texttt{gallery/index.csv}），逐张 \texttt{encode\_image} 后 \texttt{np.stack} 得图像矩阵，文本按批 \texttt{encode\_text} 后 \texttt{concatenate} 得文本矩阵，两者写入 \texttt{gallery/features.npz}，记录写入 \texttt{records.json}。
 
-\texttt{app.py} 启动时加载模型、记录与特征矩阵常驻内存，提供两个检索接口：\texttt{/api/search/text} 用 \texttt{encode\_text} 编码查询后与图像矩阵相乘；\texttt{/api/search/image} 先把上传图片写入临时文件（\texttt{PreprocessImage} 只接收文件路径），编码后立即删除，再分别与图像矩阵、文本矩阵相乘并取 Top-K。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figs/code_gallery.png}
+  \caption{build\_gallery.py 主流程}
+  \label{fig:code-gallery}
+\end{figure}
 
-\begin{lstlisting}
-@app.post("/api/search/text")
-def search_text(query: str = Form(""), top_k: int = Form(5)):
-    text_vec = model.encode_text(query)[0].astype("float32")
-    scores = image_features @ text_vec
-    return {"image_results": build_image_results(scores, clamp_top_k(top_k)), ...}
+\subsection{后端接口（76b1106）}
 
-@app.post("/api/search/image")
-def search_image(file: UploadFile = File(...), top_k: int = Form(5)):
-    tmp_path.write_bytes(data)
-    try:
-        image_vec = model.encode_image(str(tmp_path))[0].astype("float32")
-    finally:
-        tmp_path.unlink(missing_ok=True)
-    image_scores = image_features @ image_vec
-    text_scores = text_features @ image_vec
-    return {"image_results": ..., "text_results": ...}
-\end{lstlisting}
+思路：模型和图库特征只在启动时加载一次并常驻内存，每次请求只编码 1 条查询，再做一次矩阵乘法与排序。文字查询直接 \texttt{encode\_text}；图片查询因 \texttt{PreprocessImage} 只接收路径，先把上传字节写入临时文件，编码后在 \texttt{finally} 中删除，再同时与图像、文本两个矩阵相乘返回结果。
 
-\subsection{前端页面}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figs/code_app_text.png}
+  \caption{文字检索接口}
+  \label{fig:code-app-text}
+\end{figure}
 
-\texttt{static/index.html} 为单页界面：左侧提供“英文文字 / 上传图片”标签页与示例按钮，右侧显示查询信息、图片结果卡片网格（排名、余弦相似度、caption、来源）以及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\linewidth]{figs/code_app_image.png}
+  \caption{图片检索接口（相似图片 + 相似文案）}
+  \label{fig:code-app-image}
+\end{figure}
+
+\subsection{前端页面（76b1106）}
+
+\texttt{static/index.html} 为单页界面：左侧“英文文字 / 上传图片”两个标签页与示例按钮，右侧显示查询信息、图片结果卡片（排名、余弦相似度、caption、来源）及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。
 
 \section{Results}
 
