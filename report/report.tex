@@ -1,60 +1,44 @@
 % ============================================================
 %  深圳大学实验报告（多模态图文检索）
 %  编译方式：Overleaf 中使用 XeLaTeX
+%  结构：main.tex + figs/ 文件夹
+%  正文（不含封面、批阅页）控制在 5 页以内
 % ============================================================
 
-\documentclass[a4paper,12pt]{article}
+\documentclass[a4paper,10pt]{article}
 
-% ----------------------------
-% 中文与字体支持
-% ----------------------------
-% 中文支持：使用 ctex，Overleaf 自带 Fandol 字体，XeLaTeX 可直接编译
+% 中文支持：ctex 自带 Fandol 字体，Overleaf XeLaTeX 可直接编译
 \usepackage[UTF8]{ctex}
 
-% ----------------------------
-% 页面设置与常用宏包
-% ----------------------------
-\usepackage{geometry}
-\geometry{left=1in, right=1in, top=1in, bottom=1in}
+% 页面与排版：紧凑版式
+\usepackage[margin=2cm]{geometry}
+\linespread{1.15}
+\setlength{\parskip}{0pt}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.8em}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{6pt plus 2pt minus 2pt}{3pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{2pt}
 
-\usepackage{longtable}
+% 图片与浮动体
+\usepackage{amsmath}
 \usepackage{graphicx}
-\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{font=small,labelsep=quad,skip=2pt}
+\captionsetup[sub]{font=footnotesize,skip=1pt}
 \usepackage{tikz}
 \usetikzlibrary{calc, arrows.meta, positioning, matrix}
-\usepackage{verbatim}
-\usepackage{float}
-\usepackage{booktabs}
 \usepackage{xcolor}
-\usepackage{listings}
-
-\lstset{
-  basicstyle=\ttfamily\footnotesize,
-  breaklines=true,
-  columns=flexible,
-  frame=single,
-  numbers=left,
-  numberstyle=\tiny\color{gray},
-  keywordstyle=\color{blue!70!black},
-  commentstyle=\color{green!45!black},
-  stringstyle=\color{orange!80!black},
-  language=Python,
-  showstringspaces=false,
-  xleftmargin=2em,
-  framexleftmargin=1.5em
-}
-
-% ----------------------------
-% 页眉页脚设置
-% ----------------------------
-\fancyhf{}
-\fancyhead[C]{}
-\fancyhead[R]{}
+\usepackage{booktabs}
 
 \begin{document}
 
 % ============================================================
-% 封面页
+% 封面页（不计入正文页数）
 % ============================================================
 \begin{titlepage}
     \centering
@@ -94,7 +78,7 @@
 \newpage
 
 % ============================================================
-% 正文部分
+% 正文部分（5 页以内）
 % ============================================================
 
 \section{Objectives}
@@ -108,10 +92,11 @@
 
 \section{Overview}
 
-模型权重为预训练 OpenCLIP ViT-B/32（\texttt{openclip.npz}）。图像塔为 12 层 ViT，文本塔为 12 层因果 Transformer，两者输出均为 512 维单位向量，点积即余弦相似度。系统流程如图~\ref{fig:flow} 所示。
+模型权重为预训练 OpenCLIP ViT-B/32（\texttt{openclip.npz}）。图像塔为 12 层 ViT，文本塔为 12 层因果 Transformer，两者输出均为 512 维单位向量，点积即余弦相似度。系统流程如图~\ref{fig:flow}，双塔结构如图~\ref{fig:tower}。
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
+\resizebox{0.82\linewidth}{!}{%
 \begin{tikzpicture}[
   box/.style={rectangle, rounded corners=3pt, draw=black!60, fill=blue!5,
               minimum width=2.1cm, minimum height=1.1cm, align=center, font=\small},
@@ -128,15 +113,14 @@
 \draw[arr] (enc) -- (sim);
 \draw[arr] (sim) -- (web);
 \draw[arr] (lib) -- (sim);
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{多模态检索系统总体流程}
 \label{fig:flow}
 \end{figure}
 
-模型内部为对称的图文双塔结构（图~\ref{fig:tower}）：图像塔与文本塔分别编码，最终都映射为 512 维单位向量，再在共享空间里做点积。
-
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
+\resizebox{0.82\linewidth}{!}{%
 \begin{tikzpicture}[
   box/.style={rectangle, rounded corners=3pt, draw=black!60, fill=blue!5,
               minimum width=2.15cm, minimum height=1.05cm, align=center, font=\footnotesize},
@@ -159,7 +143,7 @@
 \draw[arr] (tp) -- (tv);
 \draw[arr] (iv.east) -- (sp.west);
 \draw[arr] (tv.east) -- (sp.west);
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{图文双塔编码器结构}
 \label{fig:tower}
 \end{figure}
@@ -183,10 +167,18 @@
 
 \subsection{文本编码器（TODO-07）}
 
-思路：输入 $[B,77]$ 的 token，目标是 $[B,512]$ 单位向量。\texttt{embed} 查表加位置得 $[B,77,512]$ 后，依次补 4 处空缺，形状始终按“先逐 token、再池化、再投影”推：
+思路：输入 $[B,77]$ token，目标是 $[B,512]$ 单位向量。\texttt{embed} 查表加位置得 $[B,77,512]$ 后，按“先逐 token、再池化、再投影”补 4 处空缺（图~\ref{fig:text-pipe}）：
 
-\begin{figure}[H]
+\begin{enumerate}
+  \item \textbf{30a5775} 12 层 Transformer：\texttt{for block in self.blocks: x = block(x, causal=True)}，因果掩码只看左侧，输入输出同为 $[B,77,512]$；
+  \item \textbf{a4f7831} 找 EOT：\texttt{tokens == 49407} 得布尔矩阵，\texttt{argmax(axis=1)} 取每行第一个 True 的下标，输出 $[B]$；
+  \item \textbf{6f44839} 取 EOT 向量：\texttt{x[np.arange(B), eot\_pos]}，行索引 $0{\sim}B{-}1$ 与各句位置一一配对，输出 $[B,512]$（若写成 \texttt{x[:B, eot\_pos]} 会广播成 $[B,B,512]$）；
+  \item \textbf{1dc7300} 投影：\texttt{pooled @ self.projection}（权重为 $[\text{in},\text{out}]$，不转置），后续 L2 归一化由模板给出。
+\end{enumerate}
+
+\begin{figure}[htbp]
 \centering
+\resizebox{0.86\linewidth}{!}{%
 \begin{tikzpicture}[
   st/.style={rectangle, rounded corners=3pt, draw=black!60, fill=orange!6,
              minimum width=2.25cm, minimum height=1.05cm, align=center, font=\scriptsize},
@@ -203,23 +195,16 @@
 \draw[arr] (c) -- (d);
 \draw[arr] (d) -- (e);
 \draw[arr] (e) -- (f);
-\node[font=\scriptsize, below=2pt] at ($(c.south)+(0,-0.18)$) {TODO-07 Step 2};
-\node[font=\scriptsize, below=2pt] at ($(e.south)+(0,-0.18)$) {Step 4/5/6};
-\end{tikzpicture}
+\node[font=\scriptsize] at ($(c.south)+(0,-0.3)$) {TODO-07 Step 2};
+\node[font=\scriptsize] at ($(e.south)+(0,-0.3)$) {Step 4/5/6};
+\end{tikzpicture}}
 \caption{文本编码器的形状变化与补全位置}
 \label{fig:text-pipe}
 \end{figure}
 
-\begin{enumerate}
-  \item \textbf{30a5775} 12 层 Transformer：\texttt{for block in self.blocks: x = block(x, causal=True)}，因果掩码只看左侧，输入输出同为 $[B,77,512]$；
-  \item \textbf{a4f7831} 找 EOT：\texttt{tokens == 49407} 得布尔矩阵，\texttt{argmax(axis=1)} 取每行第一个 True 的下标，输出 $[B]$；
-  \item \textbf{6f44839} 取 EOT 向量：\texttt{x[np.arange(B), eot\_pos]}，行索引 $0{\sim}B{-}1$ 与各句位置一一配对，输出 $[B,512]$（若写成 \texttt{x[:B, eot\_pos]} 会广播成 $[B,B,512]$）；
-  \item \textbf{1dc7300} 投影：\texttt{pooled @ self.projection}（权重为 $[\text{in},\text{out}]$，不转置），后续 L2 归一化由模板给出。
-\end{enumerate}
-
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.88\linewidth]{figs/code_text_encoder.png}
+  \includegraphics[width=0.70\linewidth]{figs/code_text_encoder.png}
   \caption{TextEncoder.\_\_call\_\_ 补全后的代码（TODO-07）}
   \label{fig:code-text}
 \end{figure}
@@ -228,8 +213,11 @@
 
 思路：两个塔输出都是单位向量，点积即余弦相似度。\textbf{e492f16} 的 \texttt{similarity} 把文本特征转置后相乘，$[N,512]\,@\,[512,M]\to[N,M]$。\textbf{2bfd850} 的 \texttt{contrastive\_loss} 把相似度乘温度 $\exp(\text{logit\_scale})$ 当 logits，每行看作一次分类、正确答案在对角线（图~\ref{fig:sim-matrix}）：先减行最大值防溢出，再按 $-\log p=\log\sum\exp-\text{shifted}[i,i]$ 求交叉熵，对“图找文 / 文找图”两个方向取平均。
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
+\begin{subfigure}[b]{0.44\linewidth}
+\centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[font=\footnotesize]
 \matrix (m) [matrix of nodes,
   nodes={draw=black!45, minimum width=1.15cm, minimum height=0.6cm, anchor=center, inner sep=1pt},
@@ -244,74 +232,86 @@
 \node[left=4pt] at (m-1-1.west) {图 0};
 \node[left=4pt] at (m-2-1.west) {图 1};
 \node[left=4pt] at (m-3-1.west) {图 2};
-\node[anchor=west, align=left] (note) at ($(m-2-3.east)+(0.9,0)$) {绿色对角线 = 正确配对\\每行做 softmax 求交叉熵\\转置后同理（文找图）};
+\node[anchor=west, align=left] (note) at ($(m-2-3.east)+(0.6,0)$) {绿色对角线\\= 正确配对\\每行 softmax\\求交叉熵};
 \draw[-{Stealth[length=2mm]}, thick] (m-2-3.east) -- (note.west);
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{相似度矩阵 $[N,M]$ 与对角正样本}
 \label{fig:sim-matrix}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.78\linewidth]{figs/code_clip.png}
-  \caption{similarity 与 contrastive\_loss 实现}
-  \label{fig:code-clip}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.52\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/code_clip.png}
+\caption{similarity 与 contrastive\_loss 实现}
+\label{fig:code-clip}
+\end{subfigure}
+\caption{相似度矩阵与对比损失（TODO-08/09）}
 \end{figure}
 
 \subsection{离线建库（e9df7d3）}
 
 思路：把编码开销放到检索之前，只算一次。\texttt{build\_gallery.py} 读 10 条演示图文（也支持 \texttt{gallery/index.csv}），逐张 \texttt{encode\_image} 后 \texttt{np.stack} 得图像矩阵，文本按批 \texttt{encode\_text} 后 \texttt{concatenate} 得文本矩阵，两者写入 \texttt{gallery/features.npz}，记录写入 \texttt{records.json}。
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.82\linewidth]{figs/code_gallery.png}
+  \includegraphics[width=0.58\linewidth]{figs/code_gallery.png}
   \caption{build\_gallery.py 主流程}
   \label{fig:code-gallery}
 \end{figure}
 
 \subsection{后端接口（76b1106）}
 
-思路：模型和图库特征只在启动时加载一次并常驻内存，每次请求只编码 1 条查询，再做一次矩阵乘法与排序。文字查询直接 \texttt{encode\_text}；图片查询因 \texttt{PreprocessImage} 只接收路径，先把上传字节写入临时文件，编码后在 \texttt{finally} 中删除，再同时与图像、文本两个矩阵相乘返回结果。
+思路：模型和图库特征只在启动时加载一次并常驻内存，每次请求只编码 1 条查询，再做一次矩阵乘法与排序。文字查询直接 \texttt{encode\_text}；图片查询因 \texttt{PreprocessImage} 只接收路径，先把上传字节写入临时文件，编码后在 \texttt{finally} 中删除，再同时与图像、文本两个矩阵相乘返回结果（图~\ref{fig:code-app-text}、图~\ref{fig:code-app-image}）。
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.84\linewidth]{figs/code_app_text.png}
-  \caption{文字检索接口}
-  \label{fig:code-app-text}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.80\linewidth]{figs/code_app_image.png}
-  \caption{图片检索接口（相似图片 + 相似文案）}
-  \label{fig:code-app-image}
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.55\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/code_app_text.png}
+\caption{文字检索接口}
+\label{fig:code-app-text}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.40\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/code_app_image.png}
+\caption{图片检索接口（相似图片 + 相似文案）}
+\label{fig:code-app-image}
+\end{subfigure}
+\caption{FastAPI 后端接口实现}
 \end{figure}
 
 \subsection{前端页面（76b1106）}
 
-\texttt{static/index.html} 为单页界面：左侧“英文文字 / 上传图片”两个标签页与示例按钮，右侧显示查询信息、图片结果卡片（排名、余弦相似度、caption、来源）及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。首页如图~\ref{fig:home}，未查询时右侧为占位提示。
+\texttt{static/index.html} 为单页界面：左侧“英文文字 / 上传图片”两个标签页与示例按钮，右侧显示查询信息、图片结果卡片（排名、余弦相似度、caption、来源）及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.82\linewidth]{figs/web_home.png}
-  \caption{检索网站首页}
-  \label{fig:home}
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/web_home.png}
+\caption{首页（未查询时占位）}
+\label{fig:home}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/web_text.png}
+\caption{文字搜图（查询 a panda）}
+\label{fig:text}
+\end{subfigure}
+\caption{检索网站界面}
 \end{figure}
 
 \section{Results}
 
 \subsection{模型自检}
 
-运行 \texttt{.venv/Scripts/python.exe -B test.py --check}，输出如图~\ref{fig:check}：
-\begin{itemize}
-  \item 图像与文本特征与 FP32 参考值一致（PASS）；
-  \item 对称 CLIP 损失为 $1.29\times10^{-5}$（有限且非负）；
-  \item 10 个检索案例全部 Top-1 命中（T2I-01$\sim$05、I2T-01$\sim$05），输出 10/10 PASS。
-\end{itemize}
+运行 \texttt{.venv/Scripts/python.exe -B test.py --check}，输出如图~\ref{fig:check}：图像与文本特征与 FP32 参考值一致（PASS）；对称 CLIP 损失为 $1.29\times10^{-5}$（有限且非负）；10 个检索案例全部 Top-1 命中（T2I-01$\sim$05、I2T-01$\sim$05），输出 10/10 PASS。
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.9\linewidth]{figs/results_check.png}
+  \includegraphics[width=0.74\linewidth]{figs/results_check.png}
   \caption{test.py --check 自检输出}
   \label{fig:check}
 \end{figure}
@@ -320,30 +320,27 @@
 
 启动服务后访问 \texttt{http://127.0.0.1:8000}，输入 \texttt{a panda}，结果如图~\ref{fig:text}：Top-1 为成都大熊猫基地图片（相似度 0.7133），耗时约 0.37 秒。再查询 \texttt{ice cream}（图~\ref{fig:icecream}），Top-1 为冰淇淋图片（0.7043），Top-5 中其余为汽车、服装店、素描与肖像等干扰项。测试查询 \texttt{a cup of ice cream} 的 Top-1 仍为冰淇淋图片（0.7559），\texttt{a street with a red bus} 的 Top-1 为红色巴士图片（0.5629）。
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.88\linewidth]{figs/web_text.png}
-  \caption{文字搜图界面（查询 a panda）}
-  \label{fig:text}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.86\linewidth]{figs/web_icecream.png}
-  \caption{文字搜图 Top-5 结果（查询 ice cream）}
-  \label{fig:icecream}
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/web_icecream.png}
+\caption{文字搜图 Top-5（查询 ice cream）}
+\label{fig:icecream}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.47\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figs/web_image.png}
+\caption{图片检索界面（相似图片 + 文字结果）}
+\label{fig:image}
+\end{subfigure}
+\caption{更多检索结果}
 \end{figure}
 
 \subsection{图片检索相似图片与文案}
 
 上传熊猫图片后，相似图片 Top-1 为图片自身（相似度 1.0000），Top-2 为 0.6368；相似文字 Top-1 为对应的熊猫 caption（0.8119），界面如图~\ref{fig:image}。
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.84\linewidth]{figs/web_image.png}
-  \caption{图片检索界面（相似图片 + 文字结果）}
-  \label{fig:image}
-\end{figure}
 
 \section{Discussion}
 
@@ -357,7 +354,7 @@
 \newpage
 
 % ============================================================
-% 批阅与成绩评定页
+% 批阅与成绩评定页（不计入正文页数）
 % ============================================================
 \begin{tikzpicture}[remember picture, overlay]
   \draw[thick]
