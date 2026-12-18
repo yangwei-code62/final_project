@@ -70,3 +70,4 @@ git log -1 --pretty=format:"%h | %ad | %s" --date=format:"%Y-%m-%d %H:%M"
 | `3d87c12` | 2026-12-18 17:12 | docs: add multimodal retrieval experiment report (LaTeX) with web screenshots |
 | `fb842d0` | 2026-12-18 17:19 | docs: add code screenshots and per-commit implementation rationale to report |
 | `cc92217` | 2026-12-18 18:32 | docs: expand report figures (architecture, pipeline, matrix, home, check, extra query) |
+| `a5e28dd` | 2026-12-18 18:44 | fix: switch report CJK support to ctex for direct XeLaTeX build on Overleaf |
