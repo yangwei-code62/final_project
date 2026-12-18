@@ -217,10 +217,9 @@
 \centering
 \begin{subfigure}[b]{0.44\linewidth}
 \centering
-\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[font=\footnotesize]
 \matrix (m) [matrix of nodes,
-  nodes={draw=black!45, minimum width=1.15cm, minimum height=0.6cm, anchor=center, inner sep=1pt},
+  nodes={draw=black!45, minimum width=1.15cm, minimum height=0.6cm, inner sep=1pt},
   column sep=-\pgflinewidth, row sep=-\pgflinewidth]{
   |[fill=green!18]| 0.80 & 0.21 & 0.12 \\
   0.19 & |[fill=green!18]| 0.74 & 0.15 \\
@@ -232,9 +231,9 @@
 \node[left=4pt] at (m-1-1.west) {图 0};
 \node[left=4pt] at (m-2-1.west) {图 1};
 \node[left=4pt] at (m-3-1.west) {图 2};
-\node[anchor=west, align=left] (note) at ($(m-2-3.east)+(0.6,0)$) {绿色对角线\\= 正确配对\\每行 softmax\\求交叉熵};
+\node[anchor=west, align=left] (note) at ($(m-2-3.east)+(0.5,0)$) {绿色对角线\\= 正确配对\\每行 softmax\\求交叉熵};
 \draw[-{Stealth[length=2mm]}, thick] (m-2-3.east) -- (note.west);
-\end{tikzpicture}}
+\end{tikzpicture}
 \caption{相似度矩阵 $[N,M]$ 与对角正样本}
 \label{fig:sim-matrix}
 \end{subfigure}
