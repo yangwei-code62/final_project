@@ -22,7 +22,7 @@
 \usepackage{graphicx}
 \usepackage{fancyhdr}
 \usepackage{tikz}
-\usetikzlibrary{calc, arrows.meta, positioning}
+\usetikzlibrary{calc, arrows.meta, positioning, matrix}
 \usepackage{verbatim}
 \usepackage{float}
 \usepackage{booktabs}
@@ -134,6 +134,37 @@
 \label{fig:flow}
 \end{figure}
 
+模型内部为对称的图文双塔结构（图~\ref{fig:tower}）：图像塔与文本塔分别编码，最终都映射为 512 维单位向量，再在共享空间里做点积。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={rectangle, rounded corners=3pt, draw=black!60, fill=blue!5,
+              minimum width=2.15cm, minimum height=1.05cm, align=center, font=\footnotesize},
+  arr/.style={-{Stealth[length=2mm]}, thick, draw=black!65}
+]
+\node[box] (img) at (0,1.55) {图片\\224×224};
+\node[box] (ic) at (2.65,1.55) {ImageEncoder\\12 层 ViT};
+\node[box] (ip) at (5.3,1.55) {visual.proj\\投影};
+\node[box] (iv) at (7.95,1.55) {图像特征\\$[N,512]$};
+\node[box] (txt) at (0,0) {英文文本};
+\node[box] (tc) at (2.65,0) {TextEncoder\\12 层因果};
+\node[box] (tp) at (5.3,0) {EOT 池化\\+ 投影};
+\node[box] (tv) at (7.95,0) {文本特征\\$[N,512]$};
+\node[draw, rounded corners=4pt, fill=green!7, minimum width=2.9cm, minimum height=1.4cm, align=center, font=\footnotesize] (sp) at (11.55,0.775) {共享空间\\单位向量\\点积 = 余弦};
+\draw[arr] (img) -- (ic);
+\draw[arr] (ic) -- (ip);
+\draw[arr] (ip) -- (iv);
+\draw[arr] (txt) -- (tc);
+\draw[arr] (tc) -- (tp);
+\draw[arr] (tp) -- (tv);
+\draw[arr] (iv.east) -- (sp.west);
+\draw[arr] (tv.east) -- (sp.west);
+\end{tikzpicture}
+\caption{图文双塔编码器结构}
+\label{fig:tower}
+\end{figure}
+
 实验分为五步：
 \begin{enumerate}
   \item 用 Project 1 的 \texttt{image\_encoder.py} 覆盖当前项目同名文件；
@@ -155,6 +186,31 @@
 
 思路：输入 $[B,77]$ 的 token，目标是 $[B,512]$ 单位向量。\texttt{embed} 查表加位置得 $[B,77,512]$ 后，依次补 4 处空缺，形状始终按“先逐 token、再池化、再投影”推：
 
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  st/.style={rectangle, rounded corners=3pt, draw=black!60, fill=orange!6,
+             minimum width=2.25cm, minimum height=1.05cm, align=center, font=\scriptsize},
+  arr/.style={-{Stealth[length=2mm]}, thick, draw=black!65}
+]
+\node[st] (a) at (0,0) {输入 tokens\\$[B,77]$};
+\node[st] (b) at (2.55,0) {embed + position\\$[B,77,512]$};
+\node[st] (c) at (5.1,0) {12 × Causal\\Transformer Block};
+\node[st] (d) at (7.65,0) {post\_norm\\$[B,77,512]$};
+\node[st] (e) at (10.2,0) {EOT 池化 + 投影\\$[B,512]$};
+\node[st, fill=green!7] (f) at (12.75,0) {L2 归一化\\$[B,512]$ 单位向量};
+\draw[arr] (a) -- (b);
+\draw[arr] (b) -- (c);
+\draw[arr] (c) -- (d);
+\draw[arr] (d) -- (e);
+\draw[arr] (e) -- (f);
+\node[font=\scriptsize, below=2pt] at ($(c.south)+(0,-0.18)$) {TODO-07 Step 2};
+\node[font=\scriptsize, below=2pt] at ($(e.south)+(0,-0.18)$) {Step 4/5/6};
+\end{tikzpicture}
+\caption{文本编码器的形状变化与补全位置}
+\label{fig:text-pipe}
+\end{figure}
+
 \begin{enumerate}
   \item \textbf{30a5775} 12 层 Transformer：\texttt{for block in self.blocks: x = block(x, causal=True)}，因果掩码只看左侧，输入输出同为 $[B,77,512]$；
   \item \textbf{a4f7831} 找 EOT：\texttt{tokens == 49407} 得布尔矩阵，\texttt{argmax(axis=1)} 取每行第一个 True 的下标，输出 $[B]$；
@@ -164,18 +220,41 @@
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.92\linewidth]{figs/code_text_encoder.png}
+  \includegraphics[width=0.88\linewidth]{figs/code_text_encoder.png}
   \caption{TextEncoder.\_\_call\_\_ 补全后的代码（TODO-07）}
   \label{fig:code-text}
 \end{figure}
 
 \subsection{相似度与对比损失（TODO-08/09）}
 
-思路：两个塔输出都是单位向量，点积即余弦相似度。\textbf{e492f16} 的 \texttt{similarity} 把文本特征转置后相乘，$[N,512]\,@\,[512,M]\to[N,M]$。\textbf{2bfd850} 的 \texttt{contrastive\_loss} 把相似度乘温度 $\exp(\text{logit\_scale})$ 当 logits，每行看作一次分类、正确答案在对角线：先减行最大值防溢出，再按 $-\log p=\log\sum\exp-\text{shifted}[i,i]$ 求交叉熵，对“图找文 / 文找图”两个方向取平均。
+思路：两个塔输出都是单位向量，点积即余弦相似度。\textbf{e492f16} 的 \texttt{similarity} 把文本特征转置后相乘，$[N,512]\,@\,[512,M]\to[N,M]$。\textbf{2bfd850} 的 \texttt{contrastive\_loss} 把相似度乘温度 $\exp(\text{logit\_scale})$ 当 logits，每行看作一次分类、正确答案在对角线（图~\ref{fig:sim-matrix}）：先减行最大值防溢出，再按 $-\log p=\log\sum\exp-\text{shifted}[i,i]$ 求交叉熵，对“图找文 / 文找图”两个方向取平均。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\matrix (m) [matrix of nodes,
+  nodes={draw=black!45, minimum width=1.15cm, minimum height=0.6cm, anchor=center, inner sep=1pt},
+  column sep=-\pgflinewidth, row sep=-\pgflinewidth]{
+  |[fill=green!18]| 0.80 & 0.21 & 0.12 \\
+  0.19 & |[fill=green!18]| 0.74 & 0.15 \\
+  0.10 & 0.22 & |[fill=green!18]| 0.68 \\
+};
+\node[above=2pt] at (m-1-1.north) {文 0};
+\node[above=2pt] at (m-1-2.north) {文 1};
+\node[above=2pt] at (m-1-3.north) {文 2};
+\node[left=4pt] at (m-1-1.west) {图 0};
+\node[left=4pt] at (m-2-1.west) {图 1};
+\node[left=4pt] at (m-3-1.west) {图 2};
+\node[anchor=west, align=left] (note) at ($(m-2-3.east)+(0.9,0)$) {绿色对角线 = 正确配对\\每行做 softmax 求交叉熵\\转置后同理（文找图）};
+\draw[-{Stealth[length=2mm]}, thick] (m-2-3.east) -- (note.west);
+\end{tikzpicture}
+\caption{相似度矩阵 $[N,M]$ 与对角正样本}
+\label{fig:sim-matrix}
+\end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.86\linewidth]{figs/code_clip.png}
+  \includegraphics[width=0.78\linewidth]{figs/code_clip.png}
   \caption{similarity 与 contrastive\_loss 实现}
   \label{fig:code-clip}
 \end{figure}
@@ -186,7 +265,7 @@
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.86\linewidth]{figs/code_gallery.png}
+  \includegraphics[width=0.82\linewidth]{figs/code_gallery.png}
   \caption{build\_gallery.py 主流程}
   \label{fig:code-gallery}
 \end{figure}
@@ -197,42 +276,63 @@
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.88\linewidth]{figs/code_app_text.png}
+  \includegraphics[width=0.84\linewidth]{figs/code_app_text.png}
   \caption{文字检索接口}
   \label{fig:code-app-text}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.88\linewidth]{figs/code_app_image.png}
+  \includegraphics[width=0.80\linewidth]{figs/code_app_image.png}
   \caption{图片检索接口（相似图片 + 相似文案）}
   \label{fig:code-app-image}
 \end{figure}
 
 \subsection{前端页面（76b1106）}
 
-\texttt{static/index.html} 为单页界面：左侧“英文文字 / 上传图片”两个标签页与示例按钮，右侧显示查询信息、图片结果卡片（排名、余弦相似度、caption、来源）及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。
+\texttt{static/index.html} 为单页界面：左侧“英文文字 / 上传图片”两个标签页与示例按钮，右侧显示查询信息、图片结果卡片（排名、余弦相似度、caption、来源）及图片查询时的文字结果列表；通过 \texttt{fetch} 提交 \texttt{FormData}，按返回 JSON 渲染。首页如图~\ref{fig:home}，未查询时右侧为占位提示。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\linewidth]{figs/web_home.png}
+  \caption{检索网站首页}
+  \label{fig:home}
+\end{figure}
 
 \section{Results}
 
 \subsection{模型自检}
 
-运行 \texttt{.venv/Scripts/python.exe -B test.py --check}，结果如下：
+运行 \texttt{.venv/Scripts/python.exe -B test.py --check}，输出如图~\ref{fig:check}：
 \begin{itemize}
   \item 图像与文本特征与 FP32 参考值一致（PASS）；
   \item 对称 CLIP 损失为 $1.29\times10^{-5}$（有限且非负）；
   \item 10 个检索案例全部 Top-1 命中（T2I-01$\sim$05、I2T-01$\sim$05），输出 10/10 PASS。
 \end{itemize}
 
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figs/results_check.png}
+  \caption{test.py --check 自检输出}
+  \label{fig:check}
+\end{figure}
+
 \subsection{文字检索图片}
 
-启动服务后访问 \texttt{http://127.0.0.1:8000}，输入 \texttt{a panda}，结果如图~\ref{fig:text}：Top-1 为成都大熊猫基地图片（相似度 0.7133），耗时约 0.37 秒。测试查询 \texttt{a cup of ice cream} 的 Top-1 为冰淇淋图片（0.7559），\texttt{a street with a red bus} 的 Top-1 为红色巴士图片（0.5629）。
+启动服务后访问 \texttt{http://127.0.0.1:8000}，输入 \texttt{a panda}，结果如图~\ref{fig:text}：Top-1 为成都大熊猫基地图片（相似度 0.7133），耗时约 0.37 秒。再查询 \texttt{ice cream}（图~\ref{fig:icecream}），Top-1 为冰淇淋图片（0.7043），Top-5 中其余为汽车、服装店、素描与肖像等干扰项。测试查询 \texttt{a cup of ice cream} 的 Top-1 仍为冰淇淋图片（0.7559），\texttt{a street with a red bus} 的 Top-1 为红色巴士图片（0.5629）。
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.95\linewidth]{figs/web_text.png}
+  \includegraphics[width=0.88\linewidth]{figs/web_text.png}
   \caption{文字搜图界面（查询 a panda）}
   \label{fig:text}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{figs/web_icecream.png}
+  \caption{文字搜图 Top-5 结果（查询 ice cream）}
+  \label{fig:icecream}
 \end{figure}
 
 \subsection{图片检索相似图片与文案}
@@ -241,7 +341,7 @@
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.9\linewidth]{figs/web_image.png}
+  \includegraphics[width=0.84\linewidth]{figs/web_image.png}
   \caption{图片检索界面（相似图片 + 文字结果）}
   \label{fig:image}
 \end{figure}
