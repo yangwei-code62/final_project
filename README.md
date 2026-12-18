@@ -1,58 +1,121 @@
-# P4：NumPy 图文编码与检索（学生版）
+# 多模态图文检索（NumPy 复现 CLIP + FastAPI 网站）
 
-完成真实 OpenCLIP ViT-B-32 的图像编码、文本编码、相似度和目标函数练习。学生模型代码直接来自课程原学生版：保留 **TODO-01 至 TODO-09，共 45 处步骤空位**。只填写 `image_encoder.py`、`text_encoder.py`、`clip.py` 中标记的步骤；预处理、已有步骤、参数和参考数据保持原样。
+基于 OpenCLIP ViT-B/32 的图文双塔模型，用纯 NumPy 完成图像编码、文本编码、相似度计算与对比损失，并搭建可交互的检索网站：**输入英文文字搜索图片，上传图片搜索相似图片与对应文案**。
 
-| 练习 | 文件与方法 | 保留的步骤空位 | 内容 |
-| --- | --- | ---: | --- |
-| TODO-01 | `image_encoder.py` / `ImageEncoder.patchify` | 3 | Patch 分块与轴顺序 |
-| TODO-02 | `image_encoder.py` / `MultiHeadAttention.split_heads` | 2 | 多头拆分 |
-| TODO-03 | `image_encoder.py` / `MultiHeadAttention.__call__` | 11 | Q/K/V、注意力分数、系数与输出 |
-| TODO-04 | `image_encoder.py` / `TransformerBlock.__call__` | 8 | Norm、MLP 与两次残差 |
-| TODO-05 | `image_encoder.py` / `ImageEncoder.embed` | 3 | Patch 投影、CLS 与位置 |
-| TODO-06 | `image_encoder.py` / `ImageEncoder.__call__` | 7 | 图像编码与单位化 |
-| TODO-07 | `text_encoder.py` / `TextEncoder.__call__` | 4 | 因果文本编码与 EOT 池化 |
-| TODO-08 | `clip.py` / `CLIP.similarity` | 1 | 图文相似度 |
-| TODO-09 | `clip.py` / `CLIP.contrastive_loss` | 6 | 对称 CLIP 目标函数 |
+项目复用 Project 1 的 `image_encoder.py`，完成 `text_encoder.py`（TODO-07）与 `clip.py`（TODO-08/09），并附离线建库脚本、FastAPI 后端、原生 HTML/JS 前端与实验报告 LaTeX 源文件。
 
-## 环境与运行
+## 功能
 
-使用 Python 3.9 或更新版本；仅需 NumPy 和 Pillow。无需 GPU。先安装依赖，再在本 README 所在目录运行命令：
+- 文字搜图：输入英文查询，返回图库中 Top-K 相似图片（排名、余弦相似度、caption、来源）
+- 以图搜图：上传图片，返回相似图片列表与相关文字描述
+- 离线建库：预先编码图库并缓存特征，在线查询只编码 1 条输入
+- 模型自检：`test.py --check` 对比 FP32 参考特征、校验对比损失与 10 个检索案例
+- 实验报告：`report/report.tex` + `report/figs/`（Overleaf XeLaTeX 可直接编译）
 
-```bash
-python -m pip install -r requirements.txt
-python -B test.py --check
-python -B test.py --text "a person riding a bicycle"
-python -B test.py --image "demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg"
-python -B test.py --interactive
-python -B test.py --text "a basketball player" --output results
+## 目录结构
+
+```text
+.
+├── image_encoder.py      # 图像塔（复用 P1，12 层 ViT）
+├── text_encoder.py       # 文本塔（TODO-07 已补全，12 层因果 Transformer）
+├── clip.py               # similarity 与 contrastive_loss（TODO-08/09）
+├── preprocess_image.py   # 图像预处理（PIL）
+├── preprocess_text.py    # BPE 分词（tokens [B,77]）
+├── helpers.py            # 数值辅助（LayerNorm 等）
+├── test.py               # 模型检查与命令行检索入口
+├── build_gallery.py      # 离线建库：写 gallery/features.npz 与 records.json
+├── app.py                # FastAPI 后端接口与静态资源挂载
+├── static/index.html     # 单页前端界面
+├── gallery/              # 图库图片、records.json（features.npz 为运行产物）
+├── demo_data/            # 10 条演示图文与 FP32 参考值 reference.npz
+├── report/               # 实验报告 report.tex 与 figs 截图
+├── AGENTS.md             # 协作规则与提交版本记录
+├── requirements.txt
+├── openclip.npz          # 预训练权重（585MB，不随仓库提交，需本地放置）
+└── data.csv              # 原始 20,000 条记录（23MB，不随仓库提交）
 ```
 
-直接运行 `python -B test.py` 会进入连续交互，输入 `q` 退出。文搜图返回最佳图片路径；图搜文返回最佳 caption 和 headline。学生版尚未完成时会以退出码 2 提示首个缺失步骤；填完后再运行完整检查。可以从其他目录用脚本的相对路径启动，模型和演示数据会按脚本位置查找；查询图片及 `--output` 路径按当前工作目录解释。
+## 环境
 
-## 复用已完成的 P1 图像编码器
+要求 Python 3.9+，无需 GPU。建议使用虚拟环境：
 
-如果已经完成并通过 P1 检查，可将**自己完成的 P1 `image_encoder.py`** 与 P1 给定的 **`helpers.py`** 一起复制到本目录，覆盖对应文件。两版 P4 都已附带同一份给定 `helpers.py`，它是 P1 的数值辅助代码，供复用时直接导入。
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
 
-`ImageEncoder(weights)`、`LayerNorm`、`TransformerBlock(weights, prefix, heads)` 及 `causal` 开关保持兼容。覆盖后继续使用本包完整的 `openclip.npz`，并运行 `python -B test.py --check`；P1 的仅图像参数文件不能替换它。保留本包 `text_encoder.py`、`clip.py` 和预处理/检查入口，继续完成 TODO-07 至 TODO-09。基础学生包仍保留原九组、45 处空位；复用自己已完成的 P1 是另一条完成图像部分的路径。
+依赖：`numpy`、`Pillow`、`fastapi`、`uvicorn[standard]`、`python-multipart`、`matplotlib`。
 
-## 模型与文件
+将 `openclip.npz` 放在项目根目录（文件名固定，代码按相对路径加载）。
 
-图像输入为 `[B,3,224,224]`，文本输入为 `[B,77]`；图像和文本各输出归一化的 `[B,512]`。使用现有完整微调权重，图像塔 12 层、宽度 768、12 个头；文本塔 12 层、宽度 512、8 个头。保留原有英文 Step 注释及尺寸约定，使用基础 NumPy 与 Python 完成题目。
+## 快速开始
 
-- 六个原始 Python 模块：图像/文本预处理、图像/文本编码、CLIP 运算、检索与检查入口；另附给定 `helpers.py`，供复用完成的 P1 图像编码器。
-- `openclip.npz`：原有完整图像与文本参数及 BPE merges，两版相同。不要用 P1 的仅图像权重替代。
-- `requirements.txt`：NumPy、Pillow；其余依赖来自 Python 标准库。
-- 根目录 `data.csv`：原始 20,000 条记录，字节不变；用于保留完整数据来源。
-- `demo_data/data.csv`：按既有十条案例顺序抽取的完整源记录，包含原始文本、网址与图片 SHA-256。
-- `demo_data/images/`、`cases.json`、`reference.npz`：完整的十案例本地运行材料，参考来自已有教师 FP32 文件。
-- `SOURCE-MANIFEST.json`：每个文件的来源、SHA-256、复制/链接动作与有意改动。
+```powershell
+# 1. 模型自检（参考特征 + 对比损失 + 10 案例）
+.venv\Scripts\python.exe -B test.py --check
 
-本便携发放包只附十条演示的图片与运行材料；`test.py` 的外部 `--full-gallery` 模式已移除。根 CSV 保留 20,000 条原始记录，并不表示随包附带全部图片或全量候选特征。训练工程及大数据训练材料未附带；这里保留原推理与目标函数练习。
+# 2. 生成图库特征缓存
+.venv\Scripts\python.exe -B build_gallery.py
 
-运行、检查均使用本地文件，无需联网。十个精选案例用于代码核对，不代表完整数据集准确率。请保留整个目录结构，并将 `openclip.npz` 与六个原始模块及 `helpers.py` 置于同一目录；`demo_data/` 不可拆走。数据恢复说明见 [demo_data/README.md](demo_data/README.md)。
+# 3. 启动网站
+.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
 
-## 完成与提交
+浏览器访问 `http://127.0.0.1:8000`。
 
-依据每个空位旁的 Step 说明实现计算，并运行独立参考与十案例检查。记录运行方法、检查结果、主要维度变化及调试过程；保留原九组练习。评分、报告、展示及截止时间以课程已发布要求为准。
+命令行检索示例：
 
-学生包不包含完整实现或逐步答案。
+```powershell
+.venv\Scripts\python.exe -B test.py --text "a panda"
+.venv\Scripts\python.exe -B test.py --image "demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg"
+.venv\Scripts\python.exe -B test.py --interactive
+```
+
+## 建库说明
+
+`build_gallery.py` 默认读取 `demo_data/cases.json` 的 10 条演示图文；若存在 `gallery/index.csv`（列：`img,text[,caption,headline]`，`img` 为相对路径），优先按该表建库：
+
+- 逐张调用 `ImageEncoder` 编码并 `np.stack` 成 `[N,512]`
+- 文本分批 `encode_text` 后 `concatenate` 成 `[N,512]`
+- 写入 `gallery/features.npz`（`img_features`、`text_features`）与 `gallery/records.json`
+
+换图库后重新运行 `build_gallery.py` 并重启服务。`gallery/features.npz` 是生成文件，已被 `.gitignore` 忽略，克隆后需自行建库。
+
+## 网站与接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | 单页前端 `static/index.html` |
+| GET | `/api/health` | 健康检查：图库数量、caption 数、模型名、运行时间 |
+| POST | `/api/search/text` | 表单 `query`、`top_k`（默认 5，范围 1–20），返回 `image_results` |
+| POST | `/api/search/image` | 表单上传 `file`（jpg/jpeg/png/webp/bmp，≤8MB）与 `top_k`，返回 `image_results` 与 `text_results` |
+| POST | `/api/shutdown` | 本地演示用：响应后关闭 uvicorn 进程 |
+
+启动时 `app.py` 一次性加载模型、`gallery/records.json` 与 `gallery/features.npz`；查询时只编码 1 条输入，再与图库特征矩阵做点积并降序取 Top-K。上传图片因 `PreprocessImage` 只接收路径，会先写临时文件、编码后在 `finally` 中删除。
+
+## 模型说明
+
+- 图像塔：ViT-B/32，输入 `[B,3,224,224]`，12 层、宽度 768、12 头，输出 L2 归一化 `[B,512]`
+- 文本塔：输入 `[B,77]`（SOT=49406，EOT=49407），embedding + position → 12 层因果 Transformer → `post_norm` → 取首个 EOT 向量 → `text_projection` → L2 归一化 `[B,512]`
+- 两塔输出均为单位向量，点积即余弦相似度；`contrastive_loss` 为对称 softmax 交叉熵（正确配对在对角线），乘温度 `exp(logit_scale)`
+
+## 测试与验证
+
+```powershell
+# 完整自检：参考特征 PASS + 损失有限非负 + 10/10 案例命中
+.venv\Scripts\python.exe -B test.py --check
+```
+
+当前结果：文本/图像特征与 `demo_data/reference.npz` 一致，对比损失约 `1.29e-5`，10 个案例全部 Top-1 命中。演示查询参考：`a panda` → 0.7133；`a cup of ice cream` → 0.7559；`a street with a red bus` → 0.5629；上传熊猫图自检索 → 1.0000。
+
+## 实验报告
+
+`report/report.tex` 为深圳大学实验报告（XeLaTeX）。在 Overleaf 中保持根目录 `main.tex` 与 `figs/` 同级，上传 `report/figs/` 下 10 张图片即可编译；版式已压缩至正文 5 页以内（不含封面与批阅页）。
+
+## 不提交的大文件
+
+`.gitignore` 排除 `openclip.npz`、`data.csv`、`.venv/`、`gallery/features.npz`、`results/` 与缓存。克隆后需自行准备 `openclip.npz`，并运行一次 `build_gallery.py`。
+
+## 开发约定
+
+`AGENTS.md` 记录协作规则（修改前先读、只改项目目录、改完验证并自动 `git commit`、提交哈希回写版本表）与全部提交历史，可按哈希随时恢复任意版本。
