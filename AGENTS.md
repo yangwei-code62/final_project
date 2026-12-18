@@ -71,3 +71,4 @@ git log -1 --pretty=format:"%h | %ad | %s" --date=format:"%Y-%m-%d %H:%M"
 | `fb842d0` | 2026-12-18 17:19 | docs: add code screenshots and per-commit implementation rationale to report |
 | `cc92217` | 2026-12-18 18:32 | docs: expand report figures (architecture, pipeline, matrix, home, check, extra query) |
 | `a5e28dd` | 2026-12-18 18:44 | fix: switch report CJK support to ctex for direct XeLaTeX build on Overleaf |
+| `64324c1` | 2026-12-18 18:50 | docs: compact report layout to keep body within 5 pages |
