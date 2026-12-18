@@ -74,3 +74,4 @@ git log -1 --pretty=format:"%h | %ad | %s" --date=format:"%Y-%m-%d %H:%M"
 | `64324c1` | 2026-12-18 18:50 | docs: compact report layout to keep body within 5 pages |
 | `16feea6` | 2026-12-18 18:52 | docs: describe AI-assisted development workflow in report |
 | `3bfdf34` | 2026-12-18 20:03 | fix: repair similarity matrix TikZ layout (remove conflicting node anchor) |
+| `2268a10` | 2026-12-18 20:20 | docs: rewrite README for multimodal retrieval project |
