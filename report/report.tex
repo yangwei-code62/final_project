@@ -303,6 +303,10 @@
 \caption{检索网站界面}
 \end{figure}
 
+\subsection{AI 辅助开发流程}
+
+网站搭建全程以 AI 助手（WorkBuddy）作为结对工具，并以 \texttt{AGENTS.md} 约定协作流程：需求阶段由 PPT 与演示视频提炼出“文字搜图 / 以图搜图、复现双塔、FastAPI 页面”三项任务并形成教程；编码阶段按 TODO-07/08/09 逐处生成最小改动并逐行解释，人工确认后写入，每完成一处立即运行 \texttt{test.py --check} 与参考值比对；工程阶段由 AI 编写 \texttt{build\_gallery.py}、\texttt{app.py} 与 \texttt{static/index.html}，对照参考视频调整界面并在本地启动服务截图验证；每次修改自动 \texttt{git commit}，哈希、时间与说明回写 \texttt{AGENTS.md}，保证过程可回溯、结果可复核。
+
 \section{Results}
 
 \subsection{模型自检}
