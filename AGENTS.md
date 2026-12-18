@@ -67,3 +67,4 @@ git log -1 --pretty=format:"%h | %ad | %s" --date=format:"%Y-%m-%d %H:%M"
 | `2bfd850` | 2026-12-17 22:14 | feat: implement symmetric CLIP contrastive loss (complete TODO-09)      |
 | `e9df7d3` | 2026-12-18 14:18 | feat: add gallery feature builder and demo gallery cache                |
 | `76b1106` | 2026-12-18 14:18 | feat: add multimodal retrieval web app and reference-style UI           |
+| `3d87c12` | 2026-12-18 17:12 | docs: add multimodal retrieval experiment report (LaTeX) with web screenshots |
